@@ -33,7 +33,7 @@ onMounted(loadPonds);
       <el-button type="primary" :loading="loading" @click="loadPonds">刷新数据</el-button>
     </div>
 
-    <section class="placeholder-card">
+    <section class="placeholder-card placeholder-card--table">
       <el-alert v-if="errorMessage" type="error" :closable="false" :title="errorMessage" />
       <el-table v-loading="loading" :data="records" stripe>
         <el-table-column prop="pondCode" label="池塘编码" min-width="120" />

@@ -1,59 +1,58 @@
 <script setup lang="ts">
-import * as echarts from 'echarts';
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { request } from '@/services/http';
-import type { DeviceRecord, ApiResponse } from '@/services/masterdata';
+import { fetchDeviceDetail, type DeviceRecord } from '@/services/masterdata';
 
 const route = useRoute();
+const deviceId = computed(() => String(route.params.id ?? '--'));
 const loading = ref(false);
 const errorMessage = ref('');
 const record = ref<DeviceRecord | null>(null);
-const trend = ref<Array<{ time: string; value: number }>>([]);
-const chartRef = ref<HTMLDivElement | null>(null);
-let trendChart: echarts.ECharts | null = null;
 
-function renderTrendChart() {
-  if (!chartRef.value || trend.value.length === 0) {
-    return;
+const overviewItems = computed(() => {
+  if (!record.value) {
+    return [];
   }
-  if (!trendChart) {
-    trendChart = echarts.init(chartRef.value);
+
+  return [
+    { label: '设备 Key', value: record.value.deviceKey },
+    { label: '设备名称', value: record.value.deviceName },
+    { label: '设备类型', value: record.value.deviceType },
+    { label: '功能编码', value: record.value.functionCode }
+  ];
+});
+
+const relationItems = computed(() => {
+  if (!record.value) {
+    return [];
   }
-  trendChart.setOption({
-    grid: { left: 32, right: 16, top: 24, bottom: 24 },
-    tooltip: { trigger: 'axis' },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: trend.value.map((item) => item.time)
-    },
-    yAxis: {
-      type: 'value',
-      splitLine: { lineStyle: { color: 'rgba(80, 104, 164, 0.15)' } }
-    },
-    series: [
-      {
-        type: 'line',
-        smooth: true,
-        lineStyle: { width: 3, color: '#2563eb' },
-        areaStyle: { color: 'rgba(37, 99, 235, 0.12)' },
-        data: trend.value.map((item) => Number(item.value.toFixed(2)))
-      }
-    ]
-  });
-}
+
+  return [
+    { label: '所属区域', value: record.value.areaName ?? '--' },
+    { label: '所属池塘', value: record.value.pondName ?? '--' },
+    { label: '通信协议', value: record.value.protocolType },
+    { label: '最近心跳', value: record.value.lastHeartbeatAt ?? '暂无心跳' }
+  ];
+});
+
+const statusItems = computed(() => {
+  if (!record.value) {
+    return [];
+  }
+
+  return [
+    { label: '在线状态', value: record.value.onlineStatus },
+    { label: '运行状态', value: record.value.runningStatus },
+    { label: '备注', value: record.value.remark ?? '无' }
+  ];
+});
 
 async function loadDeviceDetail() {
   loading.value = true;
   errorMessage.value = '';
   try {
-    const response = await request<ApiResponse<DeviceRecord>>(`/api/devices/${route.params.id}`);
+    const response = await fetchDeviceDetail(deviceId.value);
     record.value = response.data;
-    const trendResponse = await request<ApiResponse<Array<{ time: string; value: number }>>>(`/api/devices/${route.params.id}/telemetry-trend`);
-    trend.value = trendResponse.data;
-    await nextTick();
-    renderTrendChart();
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '加载设备详情失败';
   } finally {
@@ -61,72 +60,164 @@ async function loadDeviceDetail() {
   }
 }
 
-function resizeTrendChart() {
-  trendChart?.resize();
-}
-
-onMounted(() => {
-  loadDeviceDetail();
-  window.addEventListener('resize', resizeTrendChart);
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', resizeTrendChart);
-  trendChart?.dispose();
-  trendChart = null;
-});
+onMounted(loadDeviceDetail);
 </script>
 
 <template>
-  <div class="page-placeholder">
-    <div class="page-placeholder__hero">
+  <div class="device-detail-page">
+    <section class="device-detail-hero">
       <div>
-        <p class="page-placeholder__label">真实接口</p>
-        <h2>设备详情</h2>
-        <p>当前详情页已接入 `/api/devices/:id` 与 `/api/devices/:id/telemetry-trend`，展示设备档案与最近趋势。</p>
+        <p class="device-detail-kicker">Device Detail</p>
+        <h2>{{ record?.deviceName || `设备详情 #${deviceId}` }}</h2>
+        <p class="device-detail-subtitle">展示设备档案、归属关系和运行状态，便于从设备视角回看主数据与控制链路。</p>
       </div>
       <el-button type="primary" :loading="loading" @click="loadDeviceDetail">刷新详情</el-button>
-    </div>
+    </section>
 
     <el-alert v-if="errorMessage" type="error" :closable="false" :title="errorMessage" />
 
-    <div v-if="record" class="placeholder-grid">
-      <section class="placeholder-card">
-        <h3>基础信息</h3>
-        <p>设备标识：{{ record.deviceKey }}</p>
-        <p>设备名称：{{ record.deviceName }}</p>
-        <p>设备类型：{{ record.deviceType }}</p>
-        <p>功能编码：{{ record.functionCode }}</p>
-      </section>
-      <section class="placeholder-card">
-        <h3>所属关系</h3>
-        <p>所属区域：{{ record.areaName }}</p>
-        <p>所属池塘：{{ record.pondName }}</p>
-        <p>协议类型：{{ record.protocolType }}</p>
-        <p>最近心跳：{{ record.lastHeartbeatAt ?? '暂无' }}</p>
-      </section>
-      <section class="placeholder-card">
-        <h3>当前状态</h3>
-        <p>在线状态：{{ record.onlineStatus }}</p>
-        <p>运行状态：{{ record.runningStatus }}</p>
-        <p>备注：{{ record.remark ?? '无' }}</p>
-      </section>
-      <section class="placeholder-card trend-card">
-        <h3>最近趋势</h3>
-        <el-empty v-if="trend.length === 0" description="暂无趋势数据" />
-        <div v-else ref="chartRef" class="device-trend-chart"></div>
-      </section>
-    </div>
+    <section v-if="record" class="device-detail-grid">
+      <article class="device-detail-card">
+        <span class="device-detail-card__eyebrow">基本信息</span>
+        <h3>设备档案</h3>
+        <dl>
+          <div v-for="item in overviewItems" :key="item.label">
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="device-detail-card">
+        <span class="device-detail-card__eyebrow">归属关系</span>
+        <h3>部署位置</h3>
+        <dl>
+          <div v-for="item in relationItems" :key="item.label">
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="device-detail-card device-detail-card--wide">
+        <span class="device-detail-card__eyebrow">运行状态</span>
+        <h3>状态快照</h3>
+        <dl>
+          <div v-for="item in statusItems" :key="item.label">
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        </dl>
+      </article>
+    </section>
+
+    <section v-else-if="!loading" class="device-detail-card device-detail-card--empty">
+      <el-empty description="未获取到设备详情" />
+    </section>
   </div>
 </template>
 
 <style scoped>
-.trend-card {
-  grid-column: span 2;
+.device-detail-page {
+  display: grid;
+  gap: 18px;
 }
 
-.device-trend-chart {
-  width: 100%;
-  height: 320px;
+.device-detail-hero,
+.device-detail-card {
+  border-radius: 24px;
+  border: 1px solid rgba(173, 193, 214, 0.14);
+  background: linear-gradient(180deg, rgba(16, 31, 46, 0.9), rgba(10, 22, 33, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 20px 40px rgba(2, 10, 16, 0.24);
+}
+
+.device-detail-hero,
+.device-detail-card {
+  padding: 22px 24px;
+}
+
+.device-detail-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.device-detail-kicker,
+.device-detail-card__eyebrow {
+  margin: 0 0 8px;
+  color: #86a9b3;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.device-detail-hero h2,
+.device-detail-card h3 {
+  margin: 0;
+  color: #edf4f7;
+}
+
+.device-detail-subtitle {
+  margin: 10px 0 0;
+  max-width: 820px;
+  color: #afc0cb;
+  line-height: 1.8;
+}
+
+.device-detail-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.device-detail-card--wide {
+  grid-column: 1 / -1;
+}
+
+.device-detail-card dl {
+  margin: 18px 0 0;
+  display: grid;
+  gap: 14px;
+}
+
+.device-detail-card dl div {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(173, 193, 214, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.device-detail-card dt {
+  color: #8197a5;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.device-detail-card dd {
+  margin: 0;
+  color: #edf4f7;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.device-detail-card--empty {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+}
+
+@media (max-width: 960px) {
+  .device-detail-hero {
+    flex-direction: column;
+  }
+
+  .device-detail-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

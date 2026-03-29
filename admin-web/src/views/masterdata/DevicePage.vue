@@ -1,61 +1,67 @@
-<script setup lang="ts">
-import { onMounted, ref } from 'vue';
+﻿<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { fetchDevices, type DeviceRecord } from '@/services/masterdata';
-
+import { ElMessage } from 'element-plus';
+import { createDevice, fetchAreaOptions, fetchDeviceOptions, fetchDevices, fetchPondOptions, type AreaRecord, type DeviceRecord, type PondRecord } from '@/services/masterdata';
 const router = useRouter();
-const loading = ref(false);
-const records = ref<DeviceRecord[]>([]);
-const errorMessage = ref('');
-
-async function loadDevices() {
-  loading.value = true;
-  errorMessage.value = '';
-  try {
-    const response = await fetchDevices();
-    records.value = response.data.records;
-  } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '加载设备数据失败';
-  } finally {
-    loading.value = false;
-  }
-}
-
-onMounted(loadDevices);
-
-function openDetail(id: number) {
-  router.push(`/devices/${id}`);
-}
+const loading = ref(false); const saving = ref(false); const dialogVisible = ref(false); const records = ref<DeviceRecord[]>([]); const allDevices = ref<DeviceRecord[]>([]); const areas = ref<AreaRecord[]>([]); const ponds = ref<PondRecord[]>([]); const total = ref(0); const errorMessage = ref('');
+const filters = reactive({ keyword: '', areaId: undefined as number | undefined, pondId: undefined as number | undefined, deviceType: '', onlineStatus: '', pageNo: 1, pageSize: 10 });
+const form = reactive({ deviceKey: '', deviceName: '', areaId: undefined as number | undefined, pondId: undefined as number | undefined, deviceType: 'SENSOR', functionCode: 'DISSOLVED_OXYGEN', protocolType: 'MQTT', onlineStatus: 'ONLINE', runningStatus: 'IDLE', remark: '' });
+const deviceTypeOptions = [{ label: '全部类型', value: '' }, { label: '传感器', value: 'SENSOR' }, { label: '执行器', value: 'ACTUATOR' }];
+const onlineStatusOptions = [{ label: '全部状态', value: '' }, { label: '在线', value: 'ONLINE' }, { label: '离线', value: 'OFFLINE' }];
+const functionOptions = computed(() => form.deviceType === 'ACTUATOR' ? [{ label: '增氧机', value: 'AERATOR', runningStatus: 'STOPPED' }, { label: '投饵机', value: 'FEEDER', runningStatus: 'STOPPED' }, { label: '水泵', value: 'WATER_PUMP', runningStatus: 'STOPPED' }] : [{ label: '溶氧', value: 'DISSOLVED_OXYGEN', runningStatus: 'IDLE' }, { label: 'pH', value: 'PH', runningStatus: 'IDLE' }, { label: '水温', value: 'WATER_TEMPERATURE', runningStatus: 'IDLE' }]);
+const filteredPonds = computed(() => form.areaId ? ponds.value.filter((item) => item.areaId === form.areaId) : ponds.value);
+const summary = computed(() => { const source = allDevices.value.length > 0 ? allDevices.value : records.value; return { total: source.length, online: source.filter((item) => item.onlineStatus === 'ONLINE').length, sensors: source.filter((item) => item.deviceType === 'SENSOR').length, actuators: source.filter((item) => item.deviceType === 'ACTUATOR').length }; });
+watch(() => form.deviceType, () => { const first = functionOptions.value[0]; form.functionCode = first.value; form.runningStatus = first.runningStatus; }, { immediate: true });
+watch(() => form.areaId, () => { form.pondId = undefined; });
+function resetForm() { form.deviceKey = ''; form.deviceName = ''; form.areaId = undefined; form.pondId = undefined; form.deviceType = 'SENSOR'; form.protocolType = 'MQTT'; form.onlineStatus = 'ONLINE'; form.remark = ''; const first = functionOptions.value[0]; form.functionCode = first.value; form.runningStatus = first.runningStatus; }
+async function loadBaseOptions() { const [areaRes, pondRes, deviceRes] = await Promise.all([fetchAreaOptions(), fetchPondOptions(), fetchDeviceOptions()]); areas.value = areaRes.data; ponds.value = pondRes.data; allDevices.value = deviceRes.data; }
+async function loadDevices() { loading.value = true; errorMessage.value = ''; try { const response = await fetchDevices(filters); records.value = response.data.records; total.value = response.data.total; } catch (error) { errorMessage.value = error instanceof Error ? error.message : '加载设备数据失败'; } finally { loading.value = false; } }
+function handleSearch() { filters.pageNo = 1; loadDevices(); } function handlePageChange(page: number) { filters.pageNo = page; loadDevices(); } function handleSizeChange(size: number) { filters.pageSize = size; filters.pageNo = 1; loadDevices(); } function openDetail(id: number) { router.push(`/devices/${id}`); } function onlineTagType(status: string) { return status === 'ONLINE' ? 'success' : 'danger'; } function deviceTypeTagType(type: string) { return type === 'ACTUATOR' ? 'warning' : 'info'; } function functionLabel(code: string) { const map: Record<string, string> = { DISSOLVED_OXYGEN: '溶氧', PH: 'pH', WATER_TEMPERATURE: '水温', AERATOR: '增氧机', FEEDER: '投饵机', WATER_PUMP: '水泵' }; return map[code] ?? code; }
+async function submitCreate() { if (!form.areaId || !form.pondId) { ElMessage.error('请选择所属区域和养殖池'); return; } saving.value = true; try { await createDevice({ deviceKey: form.deviceKey, deviceName: form.deviceName, areaId: form.areaId, pondId: form.pondId, deviceType: form.deviceType, functionCode: form.functionCode, protocolType: form.protocolType, onlineStatus: form.onlineStatus, runningStatus: form.runningStatus, remark: form.remark || null }); ElMessage.success('设备创建成功'); dialogVisible.value = false; resetForm(); await loadBaseOptions(); await loadDevices(); } catch (error) { ElMessage.error(error instanceof Error ? error.message : '设备创建失败'); } finally { saving.value = false; } }
+onMounted(async () => { await loadBaseOptions(); await loadDevices(); });
 </script>
 
 <template>
-  <div class="page-placeholder">
-    <div class="page-placeholder__hero">
-      <div>
-        <p class="page-placeholder__label">真实接口</p>
-        <h2>设备管理</h2>
-        <p>当前页面已接入 `/api/devices`，后续继续补详情、控制入口、状态筛选和批量操作。</p>
-      </div>
-      <el-button type="primary" :loading="loading" @click="loadDevices">刷新数据</el-button>
-    </div>
-
-    <section class="placeholder-card">
-      <el-alert v-if="errorMessage" type="error" :closable="false" :title="errorMessage" />
-      <el-table v-loading="loading" :data="records" stripe>
-        <el-table-column prop="deviceKey" label="设备标识" min-width="130" />
-        <el-table-column prop="deviceName" label="设备名称" min-width="180" />
-        <el-table-column prop="areaName" label="区域" min-width="120" />
-        <el-table-column prop="pondName" label="池塘" min-width="140" />
-        <el-table-column prop="deviceType" label="设备类型" min-width="110" />
-        <el-table-column prop="functionCode" label="功能编码" min-width="160" />
-        <el-table-column prop="onlineStatus" label="在线状态" min-width="100" />
-        <el-table-column prop="runningStatus" label="运行状态" min-width="100" />
-        <el-table-column label="操作" min-width="120" fixed="right">
-          <template #default="scope">
-            <el-button link type="primary" @click="openDetail(scope.row.id)">查看详情</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </section>
-  </div>
+  <div class="device-page"><section class="device-hero"><div><p class="device-kicker">Device Registry</p><h2>设备管理</h2><p class="device-subtitle">管理传感器与执行器资产，查看在线状态、所属池塘和功能编码，并支持新增设备档案。</p></div><div class="device-actions"><el-button @click="loadDevices">刷新列表</el-button><el-button type="primary" @click="dialogVisible = true">新增设备</el-button></div></section><el-alert v-if="errorMessage" type="error" :closable="false" :title="errorMessage" /><section class="device-summary-grid"><article class="device-summary-card"><span>设备总数</span><strong>{{ summary.total }}</strong></article><article class="device-summary-card"><span>在线设备</span><strong>{{ summary.online }}</strong></article><article class="device-summary-card"><span>传感器</span><strong>{{ summary.sensors }}</strong></article><article class="device-summary-card"><span>执行器</span><strong>{{ summary.actuators }}</strong></article></section><section class="device-panel device-panel--filters"><div class="device-filter-grid"><el-input v-model="filters.keyword" placeholder="搜索设备名称 / Key" clearable @keyup.enter="handleSearch" /><el-select v-model="filters.areaId" clearable placeholder="所属区域"><el-option v-for="item in areas" :key="item.id" :label="item.areaName" :value="item.id" /></el-select><el-select v-model="filters.pondId" clearable placeholder="所属养殖池"><el-option v-for="item in ponds" :key="item.id" :label="item.pondName" :value="item.id" /></el-select><el-select v-model="filters.deviceType" placeholder="设备类型"><el-option v-for="item in deviceTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select><el-select v-model="filters.onlineStatus" placeholder="在线状态"><el-option v-for="item in onlineStatusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></div><div class="device-filter-actions"><el-button @click="handleSearch">应用筛选</el-button></div></section><section class="device-panel"><div class="device-panel__header"><div><span class="device-panel__eyebrow">Registry</span><h3>设备清单</h3></div><span class="device-panel__meta">共 {{ total }} 条</span></div><el-table v-loading="loading" :data="records" stripe table-layout="auto" class="device-table"><el-table-column prop="deviceKey" label="设备 Key" min-width="170" show-overflow-tooltip /><el-table-column prop="deviceName" label="设备名称" min-width="190" show-overflow-tooltip /><el-table-column prop="areaName" label="区域" min-width="120" show-overflow-tooltip /><el-table-column prop="pondName" label="养殖池" min-width="140" show-overflow-tooltip /><el-table-column label="设备类型" min-width="120"><template #default="scope"><el-tag :type="deviceTypeTagType(scope.row.deviceType)" effect="dark">{{ scope.row.deviceType }}</el-tag></template></el-table-column><el-table-column label="功能编码" min-width="120"><template #default="scope">{{ functionLabel(scope.row.functionCode) }}</template></el-table-column><el-table-column label="在线状态" min-width="110"><template #default="scope"><el-tag :type="onlineTagType(scope.row.onlineStatus)" effect="dark">{{ scope.row.onlineStatus }}</el-tag></template></el-table-column><el-table-column prop="runningStatus" label="运行状态" min-width="100" show-overflow-tooltip /><el-table-column label="操作" min-width="120"><template #default="scope"><div style="display:flex;align-items:center;justify-content:flex-start;"><el-button link type="primary" @click="openDetail(scope.row.id)">查看详情</el-button></div></template></el-table-column></el-table><div class="device-pagination"><el-pagination background layout="total, sizes, prev, pager, next" :total="total" :current-page="filters.pageNo" :page-size="filters.pageSize" :page-sizes="[10, 20, 50]" @current-change="handlePageChange" @size-change="handleSizeChange" /></div></section><el-dialog v-model="dialogVisible" title="新增设备" width="720px" class="device-dialog"><el-form label-width="110px" class="device-dialog__form"><el-form-item label="设备 Key"><el-input v-model="form.deviceKey" placeholder="例如 DEV-DO-07" /></el-form-item><el-form-item label="设备名称"><el-input v-model="form.deviceName" placeholder="输入设备显示名称" /></el-form-item><el-form-item label="所属区域"><el-select v-model="form.areaId" style="width: 100%" placeholder="请选择区域"><el-option v-for="item in areas" :key="item.id" :label="item.areaName" :value="item.id" /></el-select></el-form-item><el-form-item label="所属养殖池"><el-select v-model="form.pondId" style="width: 100%" placeholder="请选择养殖池"><el-option v-for="item in filteredPonds" :key="item.id" :label="item.pondName" :value="item.id" /></el-select></el-form-item><el-form-item label="设备类型"><el-select v-model="form.deviceType" style="width: 100%"><el-option label="传感器" value="SENSOR" /><el-option label="执行器" value="ACTUATOR" /></el-select></el-form-item><el-form-item label="功能编码"><el-select v-model="form.functionCode" style="width: 100%"><el-option v-for="item in functionOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item><el-form-item label="通信协议"><el-input v-model="form.protocolType" disabled /></el-form-item><el-form-item label="在线状态"><el-select v-model="form.onlineStatus" style="width: 100%"><el-option label="在线" value="ONLINE" /><el-option label="离线" value="OFFLINE" /></el-select></el-form-item><el-form-item label="运行状态"><el-input v-model="form.runningStatus" disabled /></el-form-item><el-form-item label="备注"><el-input v-model="form.remark" type="textarea" :rows="3" placeholder="填写补充说明" /></el-form-item></el-form><template #footer><el-button @click="dialogVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="submitCreate">确认创建</el-button></template></el-dialog></div>
 </template>
+
+<style scoped>
+.device-page{display:grid;gap:18px}.device-hero,.device-panel,.device-summary-card{border-radius:24px;border:1px solid rgba(173,193,214,.12);background:linear-gradient(180deg,rgba(18,34,50,.88),rgba(10,22,33,.94));box-shadow:inset 0 1px 0 rgba(255,255,255,.03),inset 0 0 0 1px rgba(108,141,130,.05),0 20px 40px rgba(2,10,16,.24)}.device-hero,.device-panel{padding:22px 24px}.device-hero{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.device-kicker,.device-panel__eyebrow{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#86a9b3}.device-hero h2,.device-panel__header h3{margin:0;color:#edf4f7}.device-subtitle{margin:10px 0 0;max-width:840px;color:#afc0cb;line-height:1.8}.device-actions{display:flex;gap:10px;flex-wrap:wrap}.device-summary-grid{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}.device-summary-card{padding:20px 22px}.device-summary-card span{display:block;color:#8197a5;font-size:12px;letter-spacing:.08em;text-transform:uppercase}.device-summary-card strong{display:block;margin-top:14px;color:#edf4f7;font-size:36px;font-family:'JetBrains Mono',monospace}.device-filter-grid{display:grid;gap:14px;grid-template-columns:repeat(5,minmax(0,1fr))}.device-filter-actions{display:flex;justify-content:flex-end;margin-top:14px}.device-panel__header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}.device-panel__meta{color:#8197a5;font-size:13px}.device-pagination{display:flex;justify-content:flex-end;margin-top:18px}.device-dialog :deep(.el-dialog){background:linear-gradient(180deg,rgba(18,34,50,.98),rgba(10,22,33,.98));border:1px solid rgba(173,193,214,.16);box-shadow:0 24px 64px rgba(0,0,0,.42)}.device-dialog :deep(.el-dialog__title),.device-dialog__form :deep(.el-form-item__label){color:#edf4f7}.device-table :deep(.el-table),.device-table :deep(.el-table__inner-wrapper),.device-table :deep(.el-table__body),.device-table :deep(.el-table__header){background:transparent!important}.device-table :deep(.el-table th.el-table__cell){background:rgba(255,255,255,.02)!important;color:#afc0cb!important}.device-table :deep(.el-table td.el-table__cell),.device-table :deep(.el-table tr){background:transparent!important;color:#edf4f7!important}.device-table :deep(.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell){background:rgba(255,255,255,.03)!important}.device-table :deep(.el-table__body tr:hover>td.el-table__cell){background:rgba(108,141,130,.08)!important}@media (max-width:1200px){.device-filter-grid,.device-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:960px){.device-hero,.device-panel__header{flex-direction:column}}@media (max-width:720px){.device-filter-grid,.device-summary-grid{grid-template-columns:1fr}.device-filter-actions,.device-pagination{justify-content:flex-start}}
+</style>
+
+<style scoped>
+.device-page,
+.device-hero,
+.device-panel {
+  min-width: 0;
+}
+
+.device-hero {
+  flex-wrap: wrap;
+}
+
+.device-hero > div:first-child {
+  flex: 1 1 560px;
+  min-width: 0;
+}
+
+.device-actions {
+  flex: 1 1 100%;
+  justify-content: flex-end;
+}
+
+.device-filter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)) !important;
+}
+
+.device-panel {
+  overflow: hidden;
+}
+
+@media (max-width: 960px) {
+  .device-actions {
+    justify-content: flex-start;
+  }
+}
+</style>
