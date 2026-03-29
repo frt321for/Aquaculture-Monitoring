@@ -1,0 +1,11 @@
+{
+  "name": "aquaculture-platform",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev:admin": "pnpm --dir admin-web dev",
+    "dev:screen": "pnpm --dir screen-web dev",
+    "build:admin": "pnpm --dir admin-web build",
+    "build:screen": "pnpm --dir screen-web build"
+  }
+}

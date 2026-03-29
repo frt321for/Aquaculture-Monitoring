@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: aquaculture-simulator
+
+simulator:
+  mqtt-host: 127.0.0.1
+  mqtt-port: 1884
+  telemetry-interval-seconds: 10
+  heartbeat-interval-seconds: 30
+  region-count: 3
+  ponds-per-region: 2
+

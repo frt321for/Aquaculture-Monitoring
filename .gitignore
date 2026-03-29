@@ -1,0 +1,40 @@
+AGENTS.md
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# Java
+target/
+*.class
+*.jar
+*.war
+
+# Node
+node_modules/
+dist/
+coverage/
+.pnpm-store/
+
+# Temp
+tmp/
+temp/
+
+# Local runtime artifacts
+data/
+artifacts/
+
