@@ -50,3 +50,10 @@ mybatis-plus:
       logic-delete-field: deleted
       logic-delete-value: 1
       logic-not-delete-value: 0
+
+auth:
+  jwt:
+    issuer: aquaculture-platform
+    secret: ChangeMe_Aquaculture_JWT_Secret_2026_AtLeast32Chars
+    access-token-expire-seconds: 1800
+    refresh-token-expire-seconds: 604800

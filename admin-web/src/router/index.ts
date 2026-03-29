@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import LoginView from '@/views/LoginView.vue';
 import RoutePlaceholderView from '@/views/RoutePlaceholderView.vue';
@@ -54,6 +55,17 @@ const router = createRouter({
 
 router.afterEach((to) => {
   document.title = `${String(to.meta.title ?? '管理后台')} - 智慧水产养殖监控与联动平台`;
+});
+
+router.beforeEach((to) => {
+  const authStore = useAuthStore();
+  if (to.path === '/login' && authStore.isLoggedIn) {
+    return '/overview';
+  }
+  if (to.path !== '/login' && !authStore.isLoggedIn) {
+    return '/login';
+  }
+  return true;
 });
 
 export default router;
