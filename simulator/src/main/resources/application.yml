@@ -9,4 +9,10 @@ simulator:
   heartbeat-interval-seconds: 30
   region-count: 3
   ponds-per-region: 2
-
+simulator:
+  telemetry-interval-seconds: 10
+  heartbeat-interval-seconds: 30
+  mqtt:
+    broker-url: tcp://127.0.0.1:1884
+    client-id: aquaculture-simulator
+    qos: 1
