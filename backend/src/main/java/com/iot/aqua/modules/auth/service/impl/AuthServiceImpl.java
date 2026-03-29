@@ -9,6 +9,8 @@ import com.iot.aqua.modules.auth.web.view.AuthTokenView;
 import com.iot.aqua.modules.auth.web.view.JwtPrincipal;
 import com.iot.aqua.modules.auth.web.view.JwtTokenPair;
 import com.iot.aqua.modules.auth.web.JwtTokenService;
+import com.iot.aqua.modules.system.entity.AuditLogEntity;
+import com.iot.aqua.modules.system.service.AuditLogService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,6 +23,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
+    private final AuditLogService auditLogService;
 
     @Override
     public AuthTokenView login(LoginCommand command) {
@@ -36,6 +39,16 @@ public class AuthServiceImpl implements AuthService {
         List<String> roleCodes = userMapper.selectRoleCodesByUserId(user.getId());
         JwtPrincipal principal = new JwtPrincipal(user.getId(), user.getUsername(), user.getDisplayName(), roleCodes);
         JwtTokenPair tokenPair = jwtTokenService.generateTokenPair(principal);
+        AuditLogEntity auditLog = new AuditLogEntity();
+        auditLog.setActionCode("AUTH_LOGIN");
+        auditLog.setActionName("用户登录");
+        auditLog.setOperatorId(user.getId());
+        auditLog.setOperatorName(user.getDisplayName());
+        auditLog.setTargetType("USER");
+        auditLog.setTargetId(String.valueOf(user.getId()));
+        auditLog.setSuccess(1);
+        auditLog.setDetail("username=" + user.getUsername());
+        auditLogService.save(auditLog);
         return new AuthTokenView(
             tokenPair.accessToken(),
             tokenPair.refreshToken(),
