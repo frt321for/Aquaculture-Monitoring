@@ -1,16 +1,69 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { fetchScreenDashboard, type ScreenDashboard } from '@/services/screen';
+
+const loading = ref(false);
+const errorMessage = ref('');
+const dashboard = ref<ScreenDashboard | null>(null);
+let timer: number | undefined;
+
+const metrics = computed(() => {
+  if (!dashboard.value) {
+    return [];
+  }
+  return [
+    { label: '在线设备', value: String(dashboard.value.summary.onlineDeviceCount), description: `设备总数 ${dashboard.value.summary.deviceCount}` },
+    { label: '活跃告警', value: String(dashboard.value.summary.activeAlertCount), description: `离线设备 ${dashboard.value.summary.offlineDeviceCount}` },
+    { label: '遥测频率', value: dashboard.value.summary.telemetryFrequency, description: `区域 ${dashboard.value.summary.areaCount} / 池塘 ${dashboard.value.summary.pondCount}` },
+    { label: '控制闭环', value: dashboard.value.controls.length > 0 ? 'Ready' : 'Idle', description: '命令回执来自模拟器闭环' }
+  ];
+});
+
+async function loadDashboard() {
+  loading.value = true;
+  errorMessage.value = '';
+  try {
+    const response = await fetchScreenDashboard();
+    dashboard.value = response.data;
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '加载大屏数据失败';
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(async () => {
+  await loadDashboard();
+  timer = window.setInterval(loadDashboard, 10000);
+});
+
+onBeforeUnmount(() => {
+  if (timer) {
+    window.clearInterval(timer);
+  }
+});
+</script>
+
 <template>
   <div class="screen-shell">
     <header class="screen-header hud-panel">
       <div>
         <p class="screen-kicker">LIVE MONITORING</p>
         <h1>智慧水产养殖监控与联动平台</h1>
-        <p class="screen-subtitle">统一大屏骨架已建立，后续接入实时遥测、告警滚动、设备态势和控制回显。</p>
+        <p class="screen-subtitle">当前大屏已接入后端实时汇总、模拟器遥测快照与命令回执。</p>
       </div>
       <div class="screen-header__meta">
         <span>模式：SIMULATION</span>
         <span>链路：LOCAL → SSH → SERVER</span>
       </div>
     </header>
+
+    <section v-if="errorMessage" class="hud-panel side-panel">
+      <div class="panel-heading">
+        <h2>数据异常</h2>
+        <span>{{ errorMessage }}</span>
+      </div>
+    </section>
 
     <section class="screen-grid screen-grid--metrics">
       <article class="hud-panel metric-card" v-for="item in metrics" :key="item.label">
@@ -20,13 +73,18 @@
       </article>
     </section>
 
-    <section class="screen-grid screen-grid--main">
+    <section class="screen-grid screen-grid--main" v-if="dashboard">
       <article class="hud-panel chart-panel">
         <div class="panel-heading">
           <h2>遥测趋势</h2>
-          <span>待接入 ECharts 实时曲线</span>
+          <span>溶氧最近 {{ dashboard.trend.length }} 个点位</span>
         </div>
-        <div class="chart-placeholder"></div>
+        <div class="chart-list">
+          <div class="chart-row" v-for="point in dashboard.trend" :key="point.time">
+            <span>{{ point.time }}</span>
+            <strong>{{ point.value.toFixed(2) }}</strong>
+          </div>
+        </div>
       </article>
 
       <article class="hud-panel side-panel">
@@ -35,7 +93,7 @@
           <span>实时状态流</span>
         </div>
         <ul class="event-list">
-          <li v-for="item in alerts" :key="item.title">
+          <li v-for="item in dashboard.alerts" :key="item.title + item.description">
             <strong>{{ item.title }}</strong>
             <span>{{ item.description }}</span>
           </li>
@@ -45,12 +103,13 @@
       <article class="hud-panel topology-panel">
         <div class="panel-heading">
           <h2>区域池塘拓扑</h2>
-          <span>待接入区域、池塘与设备联动视图</span>
+          <span>区域、池塘与设备分布</span>
         </div>
         <div class="topology-placeholder">
-          <div class="topology-node">区域 A</div>
-          <div class="topology-node">区域 B</div>
-          <div class="topology-node">区域 C</div>
+          <div class="topology-node" v-for="item in dashboard.topology" :key="item.areaCode">
+            <strong>{{ item.areaName }}</strong>
+            <span>{{ item.pondCount }} 个池塘 / {{ item.deviceCount }} 台设备</span>
+          </div>
         </div>
       </article>
 
@@ -60,7 +119,7 @@
           <span>命令回执时间线</span>
         </div>
         <ul class="event-list">
-          <li v-for="item in controls" :key="item.title">
+          <li v-for="item in dashboard.controls" :key="item.title + item.description">
             <strong>{{ item.title }}</strong>
             <span>{{ item.description }}</span>
           </li>
@@ -69,24 +128,3 @@
     </section>
   </div>
 </template>
-
-<script setup lang="ts">
-const metrics = [
-  { label: '在线设备', value: '36', description: '固定模型总设备数' },
-  { label: '活跃告警', value: '05', description: '待接入告警流' },
-  { label: '遥测频率', value: '10s', description: '传感器上报周期' },
-  { label: '控制闭环', value: 'Ready', description: '待接入命令回执' }
-];
-
-const alerts = [
-  { title: '溶氧偏低', description: '区域 A / 池塘 01 / 持续 03:12' },
-  { title: '水温突刺', description: '区域 B / 池塘 02 / 需要复核' },
-  { title: '设备离线', description: '区域 C / 增氧机 03 / 心跳超时' }
-];
-
-const controls = [
-  { title: '增氧机开启', description: '命令待回执 / 目标池塘 A-01' },
-  { title: '水泵停机', description: '计划联动 / 规则触发' },
-  { title: '投饵机执行', description: '等待设备结果反馈' }
-];
-</script>

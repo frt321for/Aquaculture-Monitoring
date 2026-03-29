@@ -57,3 +57,8 @@ auth:
     secret: ChangeMe_Aquaculture_JWT_Secret_2026_AtLeast32Chars
     access-token-expire-seconds: 1800
     refresh-token-expire-seconds: 604800
+
+mqtt:
+  broker-url: tcp://127.0.0.1:1884
+  client-id: backend-ingestion
+  qos: 1

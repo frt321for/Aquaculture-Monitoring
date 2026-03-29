@@ -141,6 +141,29 @@ body {
     repeating-linear-gradient(90deg, transparent, transparent 38px, rgba(148, 163, 184, 0.08) 38px, rgba(148, 163, 184, 0.08) 39px);
 }
 
+.chart-list {
+  display: grid;
+  gap: 10px;
+}
+
+.chart-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.42);
+  border: 1px solid rgba(34, 211, 238, 0.12);
+}
+
+.chart-row span {
+  color: #94a3b8;
+}
+
+.chart-row strong {
+  color: #e2f4ff;
+}
+
 .event-list {
   list-style: none;
   padding: 0;
@@ -177,13 +200,22 @@ body {
 .topology-node {
   display: grid;
   place-items: center;
+  gap: 8px;
   min-height: 160px;
   border-radius: 22px;
   border: 1px solid rgba(34, 211, 238, 0.32);
   background: linear-gradient(180deg, rgba(34, 211, 238, 0.08), rgba(15, 118, 110, 0.08));
   color: #e2f4ff;
+}
+
+.topology-node strong {
   font-size: 20px;
   font-weight: 700;
+}
+
+.topology-node span {
+  color: #94a3b8;
+  font-size: 13px;
 }
 
 @media (max-width: 1280px) {

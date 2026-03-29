@@ -25,6 +25,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/auth/**",
+                    "/screen/**",
                     "/system/health",
                     "/system/healthz",
                     "/swagger-ui.html",
