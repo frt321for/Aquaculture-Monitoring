@@ -43,3 +43,6 @@ artifacts/
 simulator/aquaculture-simulator-*/
 *.lck
 *.msg
+
+# Local dev process runtime
+scripts/.runtime/
