@@ -65,6 +65,17 @@ public class DeviceServiceImpl implements DeviceService {
     }
 
     @Override
+    public DeviceView getById(Long id) {
+        DeviceEntity entity = deviceMapper.selectOne(new LambdaQueryWrapper<DeviceEntity>()
+            .eq(DeviceEntity::getId, id)
+            .eq(DeviceEntity::getDeleted, 0));
+        if (entity == null) {
+            throw new IllegalArgumentException("设备不存在");
+        }
+        return toViews(List.of(entity)).get(0);
+    }
+
+    @Override
     @Transactional
     public DeviceView create(CreateDeviceCommand command) {
         DeviceEntity entity = new DeviceEntity();

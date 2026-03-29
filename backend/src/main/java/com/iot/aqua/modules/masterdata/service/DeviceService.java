@@ -12,5 +12,7 @@ public interface DeviceService {
 
     PageResponse<DeviceView> page(DeviceQuery query);
 
+    DeviceView getById(Long id);
+
     DeviceView create(CreateDeviceCommand command);
 }

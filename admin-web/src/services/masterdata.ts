@@ -65,3 +65,7 @@ export async function fetchPonds() {
 export async function fetchDevices() {
   return request<ApiResponse<PageResponse<DeviceRecord>>>('/api/devices?pageNo=1&pageSize=20');
 }
+
+export async function fetchDeviceDetail(id: string | number) {
+  return request<ApiResponse<DeviceRecord>>(`/api/devices/${id}`);
+}

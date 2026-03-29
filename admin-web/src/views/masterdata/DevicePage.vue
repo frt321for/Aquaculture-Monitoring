@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { fetchDevices, type DeviceRecord } from '@/services/masterdata';
 
+const router = useRouter();
 const loading = ref(false);
 const records = ref<DeviceRecord[]>([]);
 const errorMessage = ref('');
@@ -20,6 +22,10 @@ async function loadDevices() {
 }
 
 onMounted(loadDevices);
+
+function openDetail(id: number) {
+  router.push(`/devices/${id}`);
+}
 </script>
 
 <template>
@@ -44,6 +50,11 @@ onMounted(loadDevices);
         <el-table-column prop="functionCode" label="功能编码" min-width="160" />
         <el-table-column prop="onlineStatus" label="在线状态" min-width="100" />
         <el-table-column prop="runningStatus" label="运行状态" min-width="100" />
+        <el-table-column label="操作" min-width="120" fixed="right">
+          <template #default="scope">
+            <el-button link type="primary" @click="openDetail(scope.row.id)">查看详情</el-button>
+          </template>
+        </el-table-column>
       </el-table>
     </section>
   </div>
