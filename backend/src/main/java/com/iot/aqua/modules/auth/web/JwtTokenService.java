@@ -66,7 +66,7 @@ public class JwtTokenService {
             throw new IllegalArgumentException("刷新令牌类型非法");
         }
         return new JwtPrincipal(
-            claims.get("uid", Long.class),
+            longValue(claims.get("uid")),
             claims.getSubject(),
             claims.get("name", String.class),
             claims.get("roles", List.class)
@@ -83,10 +83,17 @@ public class JwtTokenService {
             throw new IllegalArgumentException("访问令牌类型非法");
         }
         return new JwtPrincipal(
-            claims.get("uid", Long.class),
+            longValue(claims.get("uid")),
             claims.getSubject(),
             claims.get("name", String.class),
             claims.get("roles", List.class)
         );
+    }
+
+    private Long longValue(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        return value == null ? null : Long.parseLong(String.valueOf(value));
     }
 }

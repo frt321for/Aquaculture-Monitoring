@@ -5,6 +5,7 @@ import com.iot.aqua.config.MqttProperties;
 import com.iot.aqua.modules.runtime.service.RuntimeIngestionService;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
 import org.eclipse.paho.client.mqttv3.MqttCallback;
@@ -62,6 +63,22 @@ public class BackendMqttIngestionRunner implements ApplicationRunner, MqttCallba
 
     @Override
     public void deliveryComplete(IMqttDeliveryToken token) {
+    }
+
+    public void publishCommand(String deviceKey, String commandId, String commandCode, String traceId) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("deviceKey", deviceKey);
+            payload.put("commandId", commandId);
+            payload.put("commandCode", commandCode);
+            payload.put("traceId", traceId);
+            byte[] bytes = objectMapper.writeValueAsBytes(payload);
+            MqttMessage mqttMessage = new MqttMessage(bytes);
+            mqttMessage.setQos(mqttProperties.qos());
+            mqttClient.publish("aqua/%s/command".formatted(deviceKey), mqttMessage);
+        } catch (Exception exception) {
+            throw new IllegalStateException("命令下发失败", exception);
+        }
     }
 
     @PreDestroy
