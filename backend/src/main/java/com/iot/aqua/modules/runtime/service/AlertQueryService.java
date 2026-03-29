@@ -1,75 +1,73 @@
 package com.iot.aqua.modules.runtime.service;
 
-import com.iot.aqua.modules.masterdata.entity.DeviceEntity;
-import com.iot.aqua.modules.masterdata.mapper.DeviceMapper;
-import com.iot.aqua.modules.runtime.entity.TelemetrySnapshotEntity;
-import com.iot.aqua.modules.runtime.mapper.TelemetrySnapshotMapper;
-import com.iot.aqua.modules.runtime.web.view.ActiveAlertView;
-import java.util.ArrayList;
-import java.util.Comparator;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.iot.aqua.common.api.PageResponse;
+import com.iot.aqua.modules.runtime.entity.AlertEventEntity;
+import com.iot.aqua.modules.runtime.mapper.AlertEventMapper;
+import com.iot.aqua.modules.runtime.web.view.AlertEventView;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
 public class AlertQueryService {
 
-    private final TelemetrySnapshotMapper telemetrySnapshotMapper;
-    private final DeviceMapper deviceMapper;
+    private final AlertEventMapper alertEventMapper;
 
-    public List<ActiveAlertView> listActiveAlerts() {
-        List<ActiveAlertView> alerts = new ArrayList<>();
-        telemetrySnapshotMapper.selectList(null).stream()
-            .filter(this::isAlert)
-            .sorted(Comparator.comparing(TelemetrySnapshotEntity::getCollectedAt).reversed())
-            .forEach(snapshot -> alerts.add(new ActiveAlertView(
-                snapshot.getMetricName() + "异常",
-                "WARN",
-                snapshot.getAreaCode(),
-                snapshot.getPondCode(),
-                snapshot.getDeviceKey(),
-                snapshot.getMetricCode(),
-                snapshot.getMetricName(),
-                snapshot.getMetricValue() + (snapshot.getMetricUnit() == null ? "" : snapshot.getMetricUnit()),
-                snapshot.getCollectedAt()
-            )));
-
-        deviceMapper.selectList(null).stream()
-            .filter(device -> "OFFLINE".equals(device.getOnlineStatus()))
-            .forEach(device -> alerts.add(new ActiveAlertView(
-                "设备离线",
-                "ERROR",
-                areaCode(device),
-                pondCode(device),
-                device.getDeviceKey(),
-                device.getFunctionCode(),
-                device.getDeviceName(),
-                device.getOnlineStatus(),
-                device.getLastHeartbeatAt()
-            )));
-
-        return alerts.stream().limit(20).toList();
+    public List<AlertEventView> listActiveAlerts() {
+        return alertEventMapper.selectList(activeWrapper().last("limit 20"))
+            .stream()
+            .map(this::toView)
+            .toList();
     }
 
-    private boolean isAlert(TelemetrySnapshotEntity snapshot) {
-        if ("DISSOLVED_OXYGEN".equals(snapshot.getMetricCode())) {
-            return snapshot.getMetricValue().doubleValue() < 6.0;
+    public PageResponse<AlertEventView> pageAlerts(String status, long pageNo, long pageSize) {
+        Page<AlertEventEntity> page = new Page<>(pageNo <= 0 ? 1 : pageNo, pageSize <= 0 ? 20 : pageSize);
+        LambdaQueryWrapper<AlertEventEntity> wrapper = new LambdaQueryWrapper<AlertEventEntity>()
+            .orderByDesc(AlertEventEntity::getLastTriggeredAt)
+            .orderByDesc(AlertEventEntity::getId);
+        if (StringUtils.hasText(status)) {
+            wrapper.eq(AlertEventEntity::getAlertStatus, status);
         }
-        if ("PH".equals(snapshot.getMetricCode())) {
-            return snapshot.getMetricValue().doubleValue() < 6.8 || snapshot.getMetricValue().doubleValue() > 8.5;
-        }
-        if ("WATER_TEMPERATURE".equals(snapshot.getMetricCode())) {
-            return snapshot.getMetricValue().doubleValue() > 28.0;
-        }
-        return false;
+        Page<AlertEventEntity> result = alertEventMapper.selectPage(page, wrapper);
+        return new PageResponse<>(result.getRecords().stream().map(this::toView).toList(), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
-    private String areaCode(DeviceEntity device) {
-        return device.getAreaId() == null ? null : "AREA-%02d".formatted(device.getAreaId());
+    public long countOpenAlerts() {
+        Long count = alertEventMapper.selectCount(activeWrapper());
+        return count == null ? 0 : count;
     }
 
-    private String pondCode(DeviceEntity device) {
-        return device.getPondId() == null ? null : "POND-%02d".formatted(device.getPondId());
+    private LambdaQueryWrapper<AlertEventEntity> activeWrapper() {
+        return new LambdaQueryWrapper<AlertEventEntity>()
+            .in(AlertEventEntity::getAlertStatus, List.of("ACTIVE", "ACKNOWLEDGED"))
+            .orderByDesc(AlertEventEntity::getLastTriggeredAt)
+            .orderByDesc(AlertEventEntity::getId);
+    }
+
+    private AlertEventView toView(AlertEventEntity entity) {
+        return new AlertEventView(
+            entity.getId(),
+            entity.getRuleCode(),
+            entity.getAlertTitle(),
+            entity.getAlertLevel(),
+            entity.getAlertStatus(),
+            entity.getSourceType(),
+            entity.getAreaCode(),
+            entity.getPondCode(),
+            entity.getDeviceKey(),
+            entity.getMetricCode(),
+            entity.getMetricName(),
+            entity.getCurrentValue(),
+            entity.getFirstTriggeredAt(),
+            entity.getLastTriggeredAt(),
+            entity.getAcknowledgedAt(),
+            entity.getRecoveredAt(),
+            entity.getClosedAt(),
+            entity.getDetail()
+        );
     }
 }

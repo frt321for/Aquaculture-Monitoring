@@ -9,4 +9,8 @@ public interface RuleThresholdService {
     List<RuleThresholdView> listAll();
 
     RuleThresholdView create(CreateRuleThresholdCommand command);
+
+    RuleThresholdView update(Long id, CreateRuleThresholdCommand command);
+
+    RuleThresholdView updateStatus(Long id, String status);
 }

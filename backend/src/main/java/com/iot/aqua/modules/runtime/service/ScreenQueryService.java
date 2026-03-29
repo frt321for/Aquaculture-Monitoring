@@ -9,10 +9,8 @@ import com.iot.aqua.modules.masterdata.mapper.DeviceMapper;
 import com.iot.aqua.modules.masterdata.mapper.PondMapper;
 import com.iot.aqua.modules.runtime.entity.CommandLogEntity;
 import com.iot.aqua.modules.runtime.entity.TelemetryRecordEntity;
-import com.iot.aqua.modules.runtime.entity.TelemetrySnapshotEntity;
 import com.iot.aqua.modules.runtime.mapper.CommandLogMapper;
 import com.iot.aqua.modules.runtime.mapper.TelemetryRecordMapper;
-import com.iot.aqua.modules.runtime.mapper.TelemetrySnapshotMapper;
 import com.iot.aqua.modules.runtime.web.view.ScreenAlertView;
 import com.iot.aqua.modules.runtime.web.view.ScreenControlView;
 import com.iot.aqua.modules.runtime.web.view.ScreenDashboardView;
@@ -32,9 +30,9 @@ public class ScreenQueryService {
     private final DeviceMapper deviceMapper;
     private final AreaMapper areaMapper;
     private final PondMapper pondMapper;
-    private final TelemetrySnapshotMapper telemetrySnapshotMapper;
     private final TelemetryRecordMapper telemetryRecordMapper;
     private final CommandLogMapper commandLogMapper;
+    private final AlertQueryService alertQueryService;
 
     public ScreenDashboardView getDashboard() {
         long onlineDeviceCount = deviceMapper.selectCount(new LambdaQueryWrapper<DeviceEntity>()
@@ -46,29 +44,15 @@ public class ScreenQueryService {
         long areaCount = areaMapper.selectCount(new LambdaQueryWrapper<AreaEntity>().eq(AreaEntity::getDeleted, 0));
         long pondCount = pondMapper.selectCount(new LambdaQueryWrapper<PondEntity>().eq(PondEntity::getDeleted, 0));
         long deviceCount = deviceMapper.selectCount(new LambdaQueryWrapper<DeviceEntity>().eq(DeviceEntity::getDeleted, 0));
+        long activeAlertCount = alertQueryService.countOpenAlerts();
 
-        List<TelemetrySnapshotEntity> snapshots = telemetrySnapshotMapper.selectList(new LambdaQueryWrapper<TelemetrySnapshotEntity>()
-            .orderByDesc(TelemetrySnapshotEntity::getCollectedAt));
-        long activeAlertCount = snapshots.stream().filter(this::isAlert).count() + offlineDeviceCount;
-
-        List<ScreenAlertView> alerts = snapshots.stream()
-            .filter(this::isAlert)
+        List<ScreenAlertView> alerts = alertQueryService.listActiveAlerts().stream()
             .limit(6)
-            .map(snapshot -> new ScreenAlertView(
-                snapshot.getMetricName() + "异常",
-                snapshot.getAreaCode() + " / " + snapshot.getPondCode() + " / 当前值 " + snapshot.getMetricValue() + snapshot.getMetricUnit(),
-                "WARN"
+            .map(item -> new ScreenAlertView(
+                item.alertTitle(),
+                (item.areaCode() == null ? "-" : item.areaCode()) + " / " + (item.pondCode() == null ? "-" : item.pondCode()) + " / 当前值 " + item.currentValue(),
+                item.alertLevel()
             )).toList();
-
-        if (offlineDeviceCount > 0) {
-            deviceMapper.selectList(new LambdaQueryWrapper<DeviceEntity>()
-                    .eq(DeviceEntity::getDeleted, 0)
-                    .eq(DeviceEntity::getOnlineStatus, "OFFLINE")
-                    .orderByDesc(DeviceEntity::getUpdatedAt))
-                .stream()
-                .limit(3)
-                .forEach(device -> alerts.add(new ScreenAlertView("设备离线", device.getDeviceName() + " / " + device.getDeviceKey(), "ERROR")));
-        }
 
         List<ScreenControlView> controls = commandLogMapper.selectList(new LambdaQueryWrapper<CommandLogEntity>()
                 .orderByDesc(CommandLogEntity::getReportedAt)
@@ -103,18 +87,5 @@ public class ScreenQueryService {
             trend,
             topology
         );
-    }
-
-    private boolean isAlert(TelemetrySnapshotEntity snapshot) {
-        if ("DISSOLVED_OXYGEN".equals(snapshot.getMetricCode())) {
-            return snapshot.getMetricValue().doubleValue() < 6.0;
-        }
-        if ("PH".equals(snapshot.getMetricCode())) {
-            return snapshot.getMetricValue().doubleValue() < 6.8 || snapshot.getMetricValue().doubleValue() > 8.5;
-        }
-        if ("WATER_TEMPERATURE".equals(snapshot.getMetricCode())) {
-            return snapshot.getMetricValue().doubleValue() > 28.0;
-        }
-        return false;
     }
 }

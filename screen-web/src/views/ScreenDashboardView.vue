@@ -1,23 +1,77 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import * as echarts from 'echarts';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { fetchScreenDashboard, type ScreenDashboard } from '@/services/screen';
 
 const loading = ref(false);
 const errorMessage = ref('');
 const dashboard = ref<ScreenDashboard | null>(null);
+const trendChartRef = ref<HTMLDivElement | null>(null);
 let timer: number | undefined;
+let trendChart: echarts.ECharts | null = null;
 
-const metrics = computed(() => {
+const metrics = ref<Array<{ label: string; value: string; description: string }>>([]);
+
+function syncMetrics() {
   if (!dashboard.value) {
-    return [];
+    metrics.value = [];
+    return;
   }
-  return [
+  metrics.value = [
     { label: '在线设备', value: String(dashboard.value.summary.onlineDeviceCount), description: `设备总数 ${dashboard.value.summary.deviceCount}` },
     { label: '活跃告警', value: String(dashboard.value.summary.activeAlertCount), description: `离线设备 ${dashboard.value.summary.offlineDeviceCount}` },
     { label: '遥测频率', value: dashboard.value.summary.telemetryFrequency, description: `区域 ${dashboard.value.summary.areaCount} / 池塘 ${dashboard.value.summary.pondCount}` },
     { label: '控制闭环', value: dashboard.value.controls.length > 0 ? 'Ready' : 'Idle', description: '命令回执来自模拟器闭环' }
   ];
-});
+}
+
+function renderTrendChart() {
+  if (!trendChartRef.value || !dashboard.value) {
+    return;
+  }
+  if (!trendChart) {
+    trendChart = echarts.init(trendChartRef.value);
+  }
+  trendChart.setOption({
+    backgroundColor: 'transparent',
+    grid: { left: 36, right: 20, top: 36, bottom: 24 },
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      axisLine: { lineStyle: { color: 'rgba(139, 172, 208, 0.35)' } },
+      axisLabel: { color: '#9fb6cf' },
+      data: dashboard.value.trend.map((item) => item.time)
+    },
+    yAxis: {
+      type: 'value',
+      axisLine: { show: false },
+      splitLine: { lineStyle: { color: 'rgba(139, 172, 208, 0.12)' } },
+      axisLabel: { color: '#9fb6cf' }
+    },
+    series: [
+      {
+        type: 'line',
+        smooth: true,
+        showSymbol: true,
+        symbolSize: 8,
+        lineStyle: { width: 3, color: '#39c3ff' },
+        itemStyle: { color: '#7ef7c5' },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(57, 195, 255, 0.35)' },
+            { offset: 1, color: 'rgba(57, 195, 255, 0.02)' }
+          ])
+        },
+        data: dashboard.value.trend.map((item) => Number(item.value.toFixed(2)))
+      }
+    ]
+  });
+}
+
+function resizeTrendChart() {
+  trendChart?.resize();
+}
 
 async function loadDashboard() {
   loading.value = true;
@@ -25,6 +79,9 @@ async function loadDashboard() {
   try {
     const response = await fetchScreenDashboard();
     dashboard.value = response.data;
+    syncMetrics();
+    await nextTick();
+    renderTrendChart();
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '加载大屏数据失败';
   } finally {
@@ -34,6 +91,7 @@ async function loadDashboard() {
 
 onMounted(async () => {
   await loadDashboard();
+  window.addEventListener('resize', resizeTrendChart);
   timer = window.setInterval(loadDashboard, 10000);
 });
 
@@ -41,6 +99,9 @@ onBeforeUnmount(() => {
   if (timer) {
     window.clearInterval(timer);
   }
+  window.removeEventListener('resize', resizeTrendChart);
+  trendChart?.dispose();
+  trendChart = null;
 });
 </script>
 
@@ -79,12 +140,7 @@ onBeforeUnmount(() => {
           <h2>遥测趋势</h2>
           <span>溶氧最近 {{ dashboard.trend.length }} 个点位</span>
         </div>
-        <div class="chart-list">
-          <div class="chart-row" v-for="point in dashboard.trend" :key="point.time">
-            <span>{{ point.time }}</span>
-            <strong>{{ point.value.toFixed(2) }}</strong>
-          </div>
-        </div>
+        <div ref="trendChartRef" class="chart-canvas"></div>
       </article>
 
       <article class="hud-panel side-panel">
@@ -128,3 +184,10 @@ onBeforeUnmount(() => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.chart-canvas {
+  height: 320px;
+  width: 100%;
+}
+</style>

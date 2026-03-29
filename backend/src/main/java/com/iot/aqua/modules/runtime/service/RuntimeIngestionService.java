@@ -25,6 +25,7 @@ public class RuntimeIngestionService {
     private final TelemetryRecordMapper telemetryRecordMapper;
     private final CommandLogMapper commandLogMapper;
     private final DeviceMapper deviceMapper;
+    private final AlertLifecycleService alertLifecycleService;
 
     @Transactional
     public void handleTelemetry(Map<String, Object> payload) {
@@ -62,6 +63,7 @@ public class RuntimeIngestionService {
         } else {
             telemetrySnapshotMapper.updateById(snapshot);
         }
+        alertLifecycleService.evaluateTelemetry(snapshot);
     }
 
     @Transactional
@@ -74,6 +76,7 @@ public class RuntimeIngestionService {
             device.setOnlineStatus(stringValue(payload.get("onlineStatus")));
             device.setLastHeartbeatAt(dateTimeValue(payload.get("reportedAt")));
             deviceMapper.updateById(device);
+            alertLifecycleService.evaluateDeviceHeartbeat(device, device.getLastHeartbeatAt());
         }
     }
 
